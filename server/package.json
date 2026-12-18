@@ -1,0 +1,16 @@
+{
+  "name": "margin-breaker-server",
+  "version": "3.0.0",
+  "description": "Margin Breaker 《極速股戰：瞬殺盤口》 Authoritative Online PvP WebSocket Server",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
