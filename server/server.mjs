@@ -2172,10 +2172,25 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  const resolveGameHtml = (requestedName) => {
+    const names = requestedName ? [requestedName] : ['margin_breaker.html', 'index.html'];
+    const roots = Array.from(new Set([GAME_ROOT, __dirname, process.cwd()]));
+    for (const dir of roots) {
+      for (const name of names) {
+        const candidate = path.resolve(dir, name);
+        if (candidate.startsWith(dir) && fs.existsSync(candidate) && !fs.statSync(candidate).isDirectory()) {
+          return candidate;
+        }
+      }
+    }
+    return null;
+  };
+
   if (pathname === '/api/health') {
     sendJSON(res, 200, {
       ok: true,
       version: '3.0.0',
+      hasGameHtml: !!resolveGameHtml(),
       uptimeSec: Math.round((Date.now() - START_TIME) / 1000),
       onlineCount: clients.size,
       activeMatches: activeMatches.size,
@@ -2191,29 +2206,38 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Static files served from /home/antigravity/game/
-  let relPath = pathname === '/' ? '/margin_breaker.html' : pathname;
-  // Block access to server/ directory or dotfiles
-  if (relPath.startsWith('/server') || relPath.includes('..') || relPath.startsWith('/.')) {
+  // Static files served from GAME_ROOT or __dirname (supports both nested /server and flat repo layouts)
+  const relPath = pathname === '/' ? '/margin_breaker.html' : pathname;
+  const baseName = path.basename(relPath);
+  const blockedNames = new Set(['server.mjs', 'package.json', 'package-lock.json', 'rankings.json', 'Dockerfile']);
+  if (
+    relPath.startsWith('/server') ||
+    relPath.includes('..') ||
+    relPath.startsWith('/.') ||
+    blockedNames.has(baseName)
+  ) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
   }
 
-  let absPath = path.resolve(GAME_ROOT, '.' + relPath);
-  if (!absPath.startsWith(GAME_ROOT)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden');
-    return;
+  let absPath = null;
+  if (pathname === '/') {
+    absPath = resolveGameHtml();
+  } else {
+    const roots = Array.from(new Set([GAME_ROOT, __dirname, process.cwd()]));
+    for (const dir of roots) {
+      const candidate = path.resolve(dir, '.' + relPath);
+      if (candidate.startsWith(dir) && fs.existsSync(candidate) && !fs.statSync(candidate).isDirectory()) {
+        absPath = candidate;
+        break;
+      }
+    }
   }
 
-  if (!fs.existsSync(absPath) && pathname === '/') {
-    absPath = path.join(GAME_ROOT, 'index.html');
-  }
-
-  if (!fs.existsSync(absPath) || fs.statSync(absPath).isDirectory()) {
+  if (!absPath) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('404 Not Found');
+    res.end('404 Not Found — Make sure margin_breaker.html (or index.html) is uploaded to the repository.');
     return;
   }
 
